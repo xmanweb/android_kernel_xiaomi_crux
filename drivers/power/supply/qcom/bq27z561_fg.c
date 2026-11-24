@@ -1199,6 +1199,7 @@ static int fg_get_cold_thermal_level(struct bq_fg_chip *bq)
 static enum power_supply_property fg_props[] = {
 	POWER_SUPPLY_PROP_PRESENT,
 	POWER_SUPPLY_PROP_VOLTAGE_NOW,
+	POWER_SUPPLY_PROP_VOLTAGE_OCV,
 	POWER_SUPPLY_PROP_CURRENT_NOW,
 	POWER_SUPPLY_PROP_CAPACITY,
 	POWER_SUPPLY_PROP_REAL_CAPACITY,
@@ -1247,6 +1248,7 @@ static int fg_get_property(struct power_supply *psy, enum power_supply_property 
 		else
 			val->strval = "bq27z561";
 		break;
+	case POWER_SUPPLY_PROP_VOLTAGE_OCV:
 	case POWER_SUPPLY_PROP_VOLTAGE_NOW:
 		if (bq->fake_volt != -EINVAL) {
 			val->intval = bq->fake_volt;

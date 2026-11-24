@@ -1349,29 +1349,14 @@ static int usb_icl_vote_callback(struct votable *votable, void *data,
 					== POWER_SUPPLY_PL_USBMID_USBMID)
 		cp_configure_ilim(chip, ICL_CHANGE_VOTER, icl_ua);
 
-	if (!chip->usb_psy)
-		chip->usb_psy = power_supply_get_by_name("usb");
-	if (!chip->usb_psy) {
-		pr_err("Couldn't get usb psy\n");
-		return -ENODEV;
-	}
-
-	rc = power_supply_get_property(chip->usb_psy,
-				POWER_SUPPLY_PROP_SMB_EN_REASON, &pval);
-	if (rc < 0) {
-		pr_err("Couldn't get cp reason rc=%d\n", rc);
-		return rc;
-	}
-
-	if (chip->cp_ilim_votable) {
-		if (pval.intval != POWER_SUPPLY_CP_WIRELESS)
-			vote(chip->cp_ilim_votable, ICL_CHANGE_VOTER, true, icl_ua);
-		else
-			vote(chip->cp_ilim_votable, ICL_CHANGE_VOTER, false, 0);
-	}
-
-	cp_configure_ilim(chip, ICL_CHANGE_VOTER, icl_ua);
-
+	/*
+	 * The charge pump input current limit is derived from the requested
+	 * FCC (cp_configure_ilim() with FCC_VOTER and the CP driver's own
+	 * ICL_VOTER).  Voting it here with the settled AICL value would clamp
+	 * the already-enabled CP below FCC/2 whenever AICL settles low, which
+	 * silently drops one pump (or disables CP entirely) and caps the
+	 * charger at ~20W.  This mirrors the official crux behaviour.
+	 */
 	return 0;
 }
 

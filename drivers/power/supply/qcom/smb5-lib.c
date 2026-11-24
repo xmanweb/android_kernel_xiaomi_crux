@@ -818,11 +818,67 @@ int smblib_get_fastcharge_mode(struct smb_charger *chg)
 	return pval.intval;
 }
 
+/* Fast charge (MI-FC) is only allowed below this SOC and inside this
+ * battery temperature window.  The values mirror the F1 battery profile
+ * (jeita-fcc-ranges 151..450 decidegC).
+ */
+#define FFC_MAX_SOC		95
+#define FFC_LOW_TBAT		150
+#define FFC_HIGH_TBAT		450
+
 int smblib_set_fastcharge_mode(struct smb_charger *chg, bool enable)
 {
-	if (!chg->bms_psy)
-		return 0;
+	union power_supply_propval pval = {0, };
+	int rc, batt_temp;
 
+	if (!chg->bms_psy) {
+		chg->bms_psy = power_supply_get_by_name("bms");
+		if (!chg->bms_psy) {
+			smblib_err(chg, "Couldn't get bms psy\n");
+			return -ENODEV;
+		}
+	}
+
+	if (enable) {
+		rc = power_supply_get_property(chg->bms_psy,
+					POWER_SUPPLY_PROP_CAPACITY, &pval);
+		if (rc < 0) {
+			smblib_err(chg, "Couldn't read bms capacity rc=%d\n", rc);
+			return rc;
+		}
+		if (pval.intval >= FFC_MAX_SOC) {
+			smblib_dbg(chg, PR_MISC,
+				"soc:%d is too high, don't enable fastcharge mode\n",
+				pval.intval);
+			enable = false;
+		}
+	}
+
+	if (enable) {
+		rc = power_supply_get_property(chg->bms_psy,
+					POWER_SUPPLY_PROP_TEMP, &pval);
+		if (rc < 0) {
+			smblib_err(chg, "Couldn't read bms temp rc=%d\n", rc);
+			return rc;
+		}
+		batt_temp = pval.intval;
+		if (batt_temp >= FFC_HIGH_TBAT || batt_temp <= FFC_LOW_TBAT) {
+			smblib_dbg(chg, PR_MISC,
+				"temp:%d out of range, don't enable fastcharge mode\n",
+				batt_temp);
+			enable = false;
+		}
+	}
+
+	pval.intval = enable;
+	rc = power_supply_set_property(chg->bms_psy,
+				POWER_SUPPLY_PROP_FASTCHARGE_MODE, &pval);
+	if (rc < 0) {
+		smblib_err(chg, "Couldn't write fastcharge mode rc=%d\n", rc);
+		return rc;
+	}
+
+	smblib_dbg(chg, PR_MISC, "fastcharge mode:%d\n", enable);
 	return 0;
 }
 
@@ -5848,6 +5904,13 @@ int smblib_set_prop_pd_active(struct smb_charger *chg,
 			if (rc < 0)
 				dev_err(chg->dev, "Couldn't enable secondary charger rc=%d\n",
 					rc);
+			/*
+			 * Verified PPS + charge pump is the MI-FC 40W path:
+			 * tell the fuel gauge to enter fast charge mode so that
+			 * the micharge HAL can run the 40W algorithm.
+			 */
+			if (chg->pd_verifed)
+				smblib_set_fastcharge_mode(chg, true);
 		}
 	} else {
 		vote(chg->usb_icl_votable, PD_VOTER, false, 0);
@@ -5855,6 +5918,7 @@ int smblib_set_prop_pd_active(struct smb_charger *chg,
 				true, 0);
 		vote(chg->hdc_irq_disable_votable, CHARGER_TYPE_VOTER,
 				true, 0);
+		smblib_set_fastcharge_mode(chg, false);
 
 		sec_charger = chg->sec_pl_present ?
 						POWER_SUPPLY_CHARGER_SEC_PL :

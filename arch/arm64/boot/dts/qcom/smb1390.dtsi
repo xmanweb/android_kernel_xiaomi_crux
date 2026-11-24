@@ -31,7 +31,7 @@ smb1390: qcom,smb1390@10 {
 	};
 
 	smb1390_charger: qcom,charge_pump {
-		compatible = "qcom,smb1390-charger";
+		compatible = "qcom,smb1390-charger-psy";
 		qcom,pmic-revid = <&smb1390_revid>;
 		interrupt-parent = <&smb1390>;
 		status = "disabled";

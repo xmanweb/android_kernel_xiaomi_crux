@@ -1849,6 +1849,16 @@ static const struct of_device_id match_table[] = {
 	{ .compatible = "qcom,smb1390-charger-psy",
 	  .data = (void *)CP_MASTER
 	},
+	/*
+	 * Older/vendor device trees (e.g. the crux dtbo shipped with MIUI)
+	 * describe the master charge pump as "qcom,smb1390-charger", which is
+	 * the compatible used by the non-PSY driver.  Match it here as well so
+	 * the master SMB1390 is probed (and CP_ILIM/CP_DISABLE created) even
+	 * when the bootloader supplied DT is not rebuilt.
+	 */
+	{ .compatible = "qcom,smb1390-charger",
+	  .data = (void *)CP_MASTER
+	},
 	{ .compatible = "qcom,smb1390-slave",
 	  .data = (void *)CP_SLAVE
 	},
