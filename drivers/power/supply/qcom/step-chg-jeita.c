@@ -673,6 +673,21 @@ static int handle_step_chg_config(struct step_chg_info *chip)
 		get_client_vote(chip->fcc_votable, STEP_CHG_VOTER),
 		chip->taper_fcc);
 
+	/*
+	 * Keep bms CONSTANT_CHARGE_CURRENT_MAX in sync with the step-charging
+	 * FCC.  smb1390_status_change_work() compares the measured battery
+	 * current against this value and ratchets the CP FCC down by 200mA
+	 * whenever it is exceeded (CC-mode taper).  If the gauge never gets
+	 * the programmed limit it reports the raw charge-current register
+	 * (0), so the first CP current sample always looks "too high" and the
+	 * pump is tapered to a standstill while charging at 40W.
+	 */
+	pval.intval = chip->step_chg_config->fcc_cfg[chip->step_index].value;
+	rc = power_supply_set_property(chip->bms_psy,
+			POWER_SUPPLY_PROP_CONSTANT_CHARGE_CURRENT_MAX, &pval);
+	if (rc < 0)
+		pr_err("Couldn't set bms constant charge current rc=%d\n", rc);
+
 update_time:
 	chip->step_last_update_time = ktime_get();
 	return 0;
