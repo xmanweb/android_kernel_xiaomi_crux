@@ -308,6 +308,9 @@ jobs:
             sed -i 's/static void security_dump_masked_av/void security_dump_masked_av/g' security/selinux/ss/services.c
             sed -i 's/static void context_struct_compute_av/void context_struct_compute_av/g' security/selinux/ss/services.c
           fi
+          if [ -f "security/selinux/hooks.c" ]; then
+            sed -i 's/static int inode_doinit_with_dentry(struct inode \*inode,/int inode_doinit_with_dentry(struct inode *inode,/' security/selinux/hooks.c
+          fi
 
 
       - name: "集成阶段 3: 注入 BakaSU 系统调用手动挂钩 (manual_hook 分支)"
@@ -333,6 +336,9 @@ jobs:
           if [ -f "security/selinux/ss/services.c" ]; then
             sed -i 's/static void security_dump_masked_av/void security_dump_masked_av/g' security/selinux/ss/services.c
             sed -i 's/static void context_struct_compute_av/void context_struct_compute_av/g' security/selinux/ss/services.c
+          fi
+          if [ -f "security/selinux/hooks.c" ]; then
+            sed -i 's/static int inode_doinit_with_dentry(struct inode \*inode,/int inode_doinit_with_dentry(struct inode *inode,/' security/selinux/hooks.c
           fi
 
 
