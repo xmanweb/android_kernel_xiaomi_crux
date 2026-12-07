@@ -10,15 +10,16 @@ set -e
 echo "🚀 [SusFS Rescue Engine] Running AST-Style patch alignment..."
 
 # ---------------------------------------------------------------------
-# 1. 修复 fs/namespace.c (功能对齐 ida_alloc_min API)
+# 1. 修复 fs/namespace.c (功能对齐 ida_alloc_min / ida_free API)
 # ---------------------------------------------------------------------
 NAMESPACE_FILE="fs/namespace.c"
 if [ -f "$NAMESPACE_FILE" ]; then
     echo "[+] Patching $NAMESPACE_FILE..."
-    
-    awk '
-    BEGIN { patched_free = 0; patched_alloc = 0; }
 
+    awk '
+    BEGIN { patched_free = 0; patched_group = 0; patched_ksu_id = 0; }
+
+    # (a) mnt_free_id —— 改为 ida_free，并保留 KSU 判断
     /static void mnt_free_id\(struct mount \*mnt\)/, /^}/ {
         if (!patched_free) {
             print "static void mnt_free_id(struct mount *mnt)"
@@ -35,8 +36,9 @@ if [ -f "$NAMESPACE_FILE" ]; then
         next
     }
 
+    # (b) mnt_alloc_group_id —— 改为 ida_alloc_min
     /static int mnt_alloc_group_id\(struct mount \*mnt\)/, /^}/ {
-        if (!patched_alloc) {
+        if (!patched_group) {
             print "static int mnt_alloc_group_id(struct mount *mnt)"
             print "{"
             print "\tint res;"
@@ -57,13 +59,39 @@ if [ -f "$NAMESPACE_FILE" ]; then
             print "\tmnt->mnt_group_id = res;"
             print "\treturn 0;"
             print "}"
-            patched_alloc = 1
+            patched_group = 1
+        }
+        next
+    }
+
+    # (c) susfs_mnt_alloc_ksu_id —— 【本次新增】彻底丢弃 mnt_id_lock / ida_pre_get / ida_get_new_above
+    /static int susfs_mnt_alloc_ksu_id\(struct mount \*mnt\)/, /^}/ {
+        if (!patched_ksu_id) {
+            print "static int susfs_mnt_alloc_ksu_id(struct mount *mnt)"
+            print "{"
+            print "\tint res;"
+            print ""
+            print "\tres = ida_alloc_min(&mnt_id_ida, DEFAULT_KSU_MNT_ID, GFP_KERNEL);"
+            print "\tif (res < 0)"
+            print "\t\treturn res;"
+            print ""
+            print "\tmnt->mnt_id = res;"
+            print "\treturn 0;"
+            print "}"
+            patched_ksu_id = 1
         }
         next
     }
 
     { print }
     ' "$NAMESPACE_FILE" > "${NAMESPACE_FILE}.tmp" && mv "${NAMESPACE_FILE}.tmp" "$NAMESPACE_FILE"
+
+    # 安全检查：如果还有 mnt_id_lock 残留，说明内核里还有未被修复的 SusFS hunk
+    if grep -q "mnt_id_lock" "$NAMESPACE_FILE"; then
+        echo "❌ [SusFS Rescue Engine] mnt_id_lock still referenced in $NAMESPACE_FILE:"
+        grep -n "mnt_id_lock" "$NAMESPACE_FILE"
+        exit 1
+    fi
 fi
 
 # ---------------------------------------------------------------------
